@@ -126,7 +126,7 @@ def main():
     y_fit = np.column_stack([np.cbrt(y[:, i]) if p == "n_atoms" else y[:, i] for i, p in enumerate(PARAMETERS)]) # N^(1/3) scales like the particle size in the image
     y_min = np.min(y_fit[train_idx], axis=0)
     y_max = np.max(y_fit[train_idx], axis=0)
-    y_norm = (y_fit - y_min) / (y_max - y_min)
+    y_norm = (y_fit - y_min) / (y_max - y_min) # tester pour coreshell : diviser par 10 
 
     images = data_hrtem["image"] # still memory-mapped, uint8
     training_gen = Batches(images, y_norm, train_idx, shuffle=True)
@@ -169,9 +169,9 @@ def main():
     predictor = tf.keras.Model(model.inputs, Denormalize(y_min, y_max, [p == "n_atoms" for p in PARAMETERS], dtype="float32")(model.outputs[0]))
     predictor.save(output("model.keras"))
     predictions = predictor.predict(test_gen, verbose=0)
-    with open("predictions.pkl", "wb") as f:
+    with open(output('predictions.pkl'), "wb") as f:
         pickle.dump(predictions, f)
-    with open("mse.pkl", "wb") as f:
+    with open(output("mse.pkl"), "wb") as f:
         pickle.dump({
             "train_mse": model.evaluate(training_gen, verbose=0),
             "train_eval_mse": model.evaluate(train_eval_gen, verbose=0),

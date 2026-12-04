@@ -12,8 +12,8 @@ from numpy.lib import recfunctions as rfn
 ##################
 
 N_SAMPLES = -1 # SET TO -1 TO USE ALL SAMPLES
-PATH = f"/home/victor/Data/HRTEM_data/AgCo/"
-
+#PATH = "/home/victor/Data/HRTEM_data/AgCo/"
+PATH = "/lustre/fsn1/projects/rech/rsk/usr18vl/Data/HRTEM_Data_defocus/"
 
 ###############
 ### PROGRAM ###
@@ -32,8 +32,6 @@ dataset_number = np.concatenate([np.full(len(d), k, dtype=np.int64) for k, d in 
 id_sim = data["id_sim"].astype(np.int64)
 n_digits = np.floor(np.log10(np.maximum(id_sim, 1))).astype(np.int64) + 1
 new_id_sim = dataset_number * 10**n_digits + id_sim
-#if np.max(new_id_sim) > np.iinfo(data["id_sim"].dtype).max:
-#    sys.exit("id_sim déborde de son type")
 data["id_sim"] = new_id_sim
 
 

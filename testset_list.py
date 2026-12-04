@@ -18,8 +18,7 @@ TRAINING_SIZE = 0.8
 VALIDATION_SIZE = 0.1
 TEST_SIZE = 0.1
 PATH = "/home/victor/Data/MD_Data/AgCo"
-#OUT = "./testset"
-OUT = "/home/victor/Data/MD_Data/testset"
+OUT = "/home/victor/Data/MD_Data/test_data"
 
 
 
@@ -52,15 +51,18 @@ def main():
         shutil.copy2(src, dst)
         with open(src) as f:
             n_atoms_total = int(f.readline())
+            f.readline()  # Skip the comment line
+            rows = [f.readline().split() for i_atom in range(n_atoms_total)]
+        species = np.array([r[0] for r in rows])
+        composition = np.sum(species == "Ag") / n_atoms_total
         r = m[i]
-        lines.setdefault(sub, []).append(f"{snap} {r['n_atoms']} {r['composition']} {r['n_steps']} {r['initial_temperature']}")
+        lines.setdefault(sub, []).append(f"{snap} {n_atoms_total} {composition} {r['n_steps']} {r['initial_temperature']}")
 
     for sub, l in lines.items():
         with open(f"{OUT}/Dataset{sub}/data.dat", "w") as f:
             f.write("\n".join(l))
             
-    print(f"{len(pairs)} fichiers copiés")
-    print(f"Temps d'exécution : {time.time() - start_time:.2f} secondes")
+    print(f"Execution time : {time.time() - start_time:.2f} seconds")
 
 if __name__ == "__main__":
     main()

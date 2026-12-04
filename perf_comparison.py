@@ -8,15 +8,13 @@ labels = ["Number of atoms", "Composition", "Core-shell index"]
 r2_allara = np.array([0.957, 0.993, 0.942]) # Allara et al. 2026
 #r2_archi1 = np.array([0.990, 0.954, 0.834]) # Architecture 1
 #r2_archi2 = np.array([0.984, 0.935, 0.798]) # Architecture 2
-r2_resnet50_30 = np.array([0.991, 0.958, 0.841]) # ResNet50 (30 epochs)
-r2_resnet50_60 = np.array([0.992, 0.961, 0.848]) # ResNet50 (60 epochs)
+r2_resnet50_adamw = np.array([0.992, 0.960, 0.844]) # ResNet50 (30 epochs)
+r2_resnet50_muon = np.array([0.993, 0.968, 0.866]) # ResNet50 (60 epochs)
 
 series = [
     (r2_allara, "#4C72B0", "X-Ray Scattering (Allara et al. 2026)"),
-    #(r2_archi1, "#DD8452", "HRTEM with Architecture 1"),
-    #(r2_archi2, "#55A868", "HRTEM with Architecture 2"),
-    (r2_resnet50_30, "#C44E52", "HRTEM with ResNet50 (30 epochs)"),
-    (r2_resnet50_60, "#DD8452", "HRTEM with ResNet50 (60 epochs)")
+    (r2_resnet50_adamw, "#C44E52", "HRTEM with ResNet50 (AdamW)"),
+    (r2_resnet50_muon, "#DD8452", "HRTEM with ResNet50 (Muon)")
 ]
 x = np.arange(len(labels))
 

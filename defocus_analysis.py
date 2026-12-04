@@ -3,6 +3,7 @@
 import os
 import pickle
 import sys
+import time
 
 import numpy as np
 import tensorflow as tf
@@ -24,7 +25,7 @@ BATCH_SIZE = 128
 PARAMETERS = ["n_atoms", "composition", "coreshell_index"]
 FIELDS = ["id_sim"] + PARAMETERS
 CHUNK = 100000
-DIR_NAME = "all_data3"
+DIR_NAME = "resnet50_muon"
 
 
 tf.keras.mixed_precision.set_global_policy("mixed_float16") # float16 on the V100 tensor cores, weights kept in float32
@@ -85,12 +86,16 @@ class Denormalize(tf.keras.layers.Layer):
 ############
 
 def error_vs_defocus_c3(defocus, c3, err):
-    c3_vals = np.unique(c3) * 1e-3
-    df_vals = np.unique(defocus)
-    ci = np.searchsorted(c3_vals, c3 * 1e-3)
-    di = np.searchsorted(df_vals, defocus)
-    grid = np.full((len(c3_vals), len(df_vals)), np.nan)
-    grid[ci, di] = err[:, 2]
+    c3_raw, ci = np.unique(c3, return_inverse=True)
+    df_vals, di = np.unique(defocus, return_inverse=True)
+    c3_vals = c3_raw * 1e-3
+
+    total = np.zeros((len(c3_vals), len(df_vals)))
+    count = np.zeros_like(total)
+    np.add.at(total, (ci, di), err[:, 2])
+    np.add.at(count, (ci, di), 1)
+    grid = np.full_like(total, np.nan)
+    np.divide(total, count, out=grid, where=count > 0)
 
     # Meilleur defocus pour chaque C3 (minimum de l'erreur le long de l'axe defocus)
     valid = ~np.all(np.isnan(grid), axis=1)
@@ -128,7 +133,7 @@ def error_vs_defocus_c3(defocus, c3, err):
         Line2D([], [], color="black", lw=1.8, ls=(0, (6, 3)), label="Scherzer defocus")
     ]
     ax.legend(handles=handles, loc="upper right", framealpha=0.95, edgecolor="lightgray")
-    fig.colorbar(mesh, ax=ax, pad=0.02, label=r"Error on core-shell index prediction $\left| \hat{y} - y \right|$")
+    fig.colorbar(mesh, ax=ax, pad=0.02, label=r"Mean error on core-shell index prediction $\left| \hat{y} - y \right|$")
     plt.savefig("error_vs_defocus_c3.png", dpi=300)
     plt.close()
 
@@ -139,53 +144,44 @@ def error_vs_defocus_c3(defocus, c3, err):
 ###############
 
 def main():
+    start_time = time.time()
     data_hrtem = np.load("all_data.npy", mmap_mode="r")
-    #meta = np.load("meta.npy")
-    meta = np.empty(len(data_hrtem), dtype=[(f, data_hrtem.dtype[f]) for f in FIELDS])
-    for start in range(0, len(data_hrtem), CHUNK):
-        chunk = data_hrtem[start:start + CHUNK]
-        for f in FIELDS:
-            meta[f][start:start + CHUNK] = chunk[f]    
-
+    meta = np.load("meta.npy")
     if len(meta) != len(data_hrtem):
         sys.exit(f"Error: meta.npy ({len(meta)} records) and all_data.npy ({len(data_hrtem)}) do not match; run load_data.py again")
 
     groups = meta["id_sim"] // 10
     train_groups, test_groups = train_test_split(np.unique(groups), train_size=TRAINING_SIZE, random_state=42)
-    val_groups, test_groups = train_test_split(test_groups, train_size=round(VALIDATION_SIZE / (VALIDATION_SIZE + TEST_SIZE), 2), random_state=42)
-    train_idx, val_idx, test_idx = (np.flatnonzero(np.isin(groups, g)) for g in (train_groups, val_groups, test_groups))
-
-    y = np.column_stack([meta[p] for p in PARAMETERS]).astype(np.float32)
-    y_fit = np.column_stack([np.cbrt(y[:, i]) if p == "n_atoms" else y[:, i] for i, p in enumerate(PARAMETERS)]) # N^(1/3) scales like the particle size in the image
-    y_min = np.min(y_fit[train_idx], axis=0)
-    y_max = np.max(y_fit[train_idx], axis=0)
-
-    model = tf.keras.models.load_model(f"{DIR_NAME}/model.keras")
+    train_idx = np.flatnonzero(np.isin(groups, train_groups))
     
-    #meta_angle = np.load("meta_angle.npy")
-    #data_angle = np.load("data_angle.npy")
-    data_defocus = np.load("data_defocus.npy")
-    y_defocus = np.column_stack([data_defocus[p] for p in PARAMETERS]).astype(np.float32)
-    y_fit_defocus = np.column_stack([np.cbrt(y_defocus[:, i]) if p == "n_atoms" else y_defocus[:, i] for i, p in enumerate(PARAMETERS)]) # N^(1/3) scales like the particle size in the image
-    y_norm = (y_fit_defocus - y_min) / (y_max - y_min)
-
-    images_defocus = data_defocus["image"]
-    defocus_gen = Batches(images_defocus, y_norm, np.arange(len(images_defocus)), shuffle=False)
-
+    y = np.column_stack([meta[p] for p in PARAMETERS]).astype(np.float32)
+    meta_defocus = np.load("meta_defocus.npy")
+    y_defocus = np.column_stack([meta_defocus[p] for p in PARAMETERS]).astype(np.float32)
     if os.path.exists(f"{DIR_NAME}/predictions_defocus.npy"):
         predictions_defocus = np.load(f"{DIR_NAME}/predictions_defocus.npy")
     else:
+        data_defocus = np.load("all_data_defocus.npy", mmap_mode="r")
+        y_fit_defocus = np.column_stack([np.cbrt(y_defocus[:, i]) if p == "n_atoms" else y_defocus[:, i] for i, p in enumerate(PARAMETERS)]) # N^(1/3) scales like the particle size in the image 
+        y_fit = np.column_stack([np.cbrt(y[:, i]) if p == "n_atoms" else y[:, i] for i, p in enumerate(PARAMETERS)]) # N^(1/3) scales like the particle size in the image
+        y_min = np.min(y_fit[train_idx], axis=0)
+        y_max = np.max(y_fit[train_idx], axis=0)       
+        y_norm = (y_fit_defocus - y_min) / (y_max - y_min)       
+
+        images_defocus = data_defocus["image"]
+        defocus_gen = Batches(images_defocus, y_norm, np.arange(len(images_defocus)), shuffle=False)
+        model = tf.keras.models.load_model(f"{DIR_NAME}/model.keras")
         predictions_defocus = model.predict(defocus_gen, verbose=1)
         np.save(f"{DIR_NAME}/predictions_defocus.npy", predictions_defocus)
 
-    y_true = np.array([y_defocus[:, i] for i, p in enumerate(PARAMETERS)]).T
+
     y_pred =  predictions_defocus
-    err = np.abs(y_pred - y_true)
-    defocus = np.array(data_defocus["defocus"])
-    spherical_aberration = np.array(data_defocus["C3"])
-    #alpha = np.array(meta_angle["angle"])
-    
+    err = np.abs(y_pred - y_defocus)
+    defocus = np.array(meta_defocus["defocus"])
+    spherical_aberration = np.array(meta_defocus["C3"])
+
     error_vs_defocus_c3(defocus, spherical_aberration, err)
+    
+    print(f"Total time: {time.time() - start_time:.2f} seconds")
     
     
     

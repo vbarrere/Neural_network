@@ -21,7 +21,7 @@ TRAINING_SIZE = 0.8
 VALIDATION_SIZE = 0.1
 TEST_SIZE = 0.1
 PARAMETERS = ["n_atoms", "composition", "coreshell_index"]
-DIR_NAME = "resnet50_2"
+DIR_NAME = "resnet50_muon"
 
 
 
@@ -88,8 +88,8 @@ def composition_predictions(y_true, y_pred, corr_coeff):
     plt.tight_layout()
     plt.savefig("predictions_composition.png", dpi=300, bbox_inches='tight')
     plt.close()
-        
-
+    
+    
 def coreshell_predictions(y_true, y_pred, corr_coeff):
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.set_axisbelow(True)
@@ -111,6 +111,45 @@ def coreshell_predictions(y_true, y_pred, corr_coeff):
     plt.close()
 
 
+def error_size_predictions(y_true, y_pred, err):
+    n_bins = 50    
+    relative_error = np.abs(err[:, 0] / y_true[:, 0]) * 100
+    mean_relative_error = np.mean(relative_error)
+    
+    y_min = np.min([y_true[:,0].min(), 0])
+    y_max = np.max([y_true[:,0].max(), 5000])
+    bins = np.linspace(y_min, y_max, n_bins + 1)
+    bin_centers = 0.5 * (bins[:-1] + bins[1:])
+    width = bins[1] - bins[0]
+    
+    idx = np.digitize(y_true[:, 0], bins[1:-1])
+    mean_error = np.full(n_bins, np.nan)
+    for i in range(n_bins):
+        mask = idx == i
+        if mask.any() :
+            mean_error[i] = np.mean(relative_error[mask])
+        else:
+            mean_error[i] = np.nan
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.set_axisbelow(True)
+    ax.grid(axis='y', alpha=0.25, ls='-', lw=0.6)
+    ax.bar(bin_centers, mean_error, width=width, align='center', color="#2E5A87", alpha=0.8, edgecolor='white', lw=0.6, label='Binned mean relative error')
+    ax.axhline(mean_relative_error, color="#C44E52", ls='--', lw=1.8, label=f'Mean relative error = {mean_relative_error:.2f}%')
+    ax.set_xlabel('True number of atoms', fontsize=13, labelpad=8)
+    ax.set_ylabel('Mean relative error (%)', fontsize=13, labelpad=8)
+    ax.tick_params(axis='both', labelsize=11, length=4, color='#888888')
+    ax.set_xlim(y_min, y_max)
+    ax.margins(y=0.05)
+    for side in ('top', 'right'):
+        ax.spines[side].set_visible(False)
+    for side in ('left', 'bottom'):
+        ax.spines[side].set_color('#888888')
+    ax.legend(loc='upper right', fontsize=11, frameon=True, framealpha=0.9, edgecolor='#cccccc')
+    plt.tight_layout()
+    plt.savefig("error_size_predictions.png", dpi=300, bbox_inches='tight')
+    plt.close()
+
+  
 def coreshell_predictions_size_sample(y_true, y_pred, xmin, xmax):
 
     mask = (y_true[:, 0] >= xmin) & (y_true[:, 0] <= xmax)
@@ -216,6 +255,31 @@ def size_vs_composition_mae(y_true, err):
     plt.close()
 
 
+def distribution_cs(cs_index):
+    cs_index = np.asarray(cs_index)
+    color = "#4C72B0"
+    accent = "#C44E52"
+    
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.set_axisbelow(True)
+    ax.grid(axis='y', alpha=0.25, ls='-', lw=0.6)
+    ax.hist(cs_index, bins=50, color=color, alpha=0.85, edgecolor='white', lw=0.6, label=f'Number of data: {len(cs_index):,}')
+    
+    ax.set_xlabel('Core-shell index', fontsize=13, labelpad=8)
+    ax.set_ylabel('Count', fontsize=13, labelpad=8)
+    ax.tick_params(axis='both', labelsize=11, length=4, color='#888888')
+    ax.margins(x=0.02)
+    for side in ('top', 'right'):
+        ax.spines[side].set_visible(False)
+    for side in ('left', 'bottom'):
+        ax.spines[side].set_color('#888888')
+
+    ax.legend(loc='upper right', fontsize=11, frameon=True, framealpha=0.9, edgecolor='#cccccc')
+    plt.tight_layout()
+    plt.savefig("distribution_coreshell.png", dpi=300, bbox_inches='tight')
+    plt.close()
+
+
 
 ###############
 ### PROGRAM ###
@@ -247,17 +311,10 @@ def main():
     composition_predictions(y_true, y_pred, r2)
     coreshell_predictions(y_true, y_pred, r2)    
     cs_vs_size(y_true, y_pred)
-    
-    #coreshell_predictions_size_sample(y_true, y_pred, 8, 12)
-    #coreshell_predictions_size_sample(y_true, y_pred, 698, 702)
-    #coreshell_predictions_size_sample(y_true, y_pred, 1398, 1402)
-    #coreshell_predictions_size_sample(y_true, y_pred, 2498, 2502)
-    #coreshell_predictions_size_sample(y_true, y_pred, 4998, 5002)
-    #coreshell_predictions_size_sample(y_true, y_pred, 0, 100)
-    #coreshell_predictions_size_sample(y_true, y_pred, 4500, 5000)
     size_vs_composition_mae_normalized(y_true, err)
     size_vs_composition_mae(y_true, err)
-
+    distribution_cs(meta["coreshell_index"])
+    error_size_predictions(y_true, y_pred, err)
 
 
 if __name__ == "__main__":

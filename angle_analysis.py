@@ -4,8 +4,8 @@ import os
 import pickle
 import sys
 
-import numpy                as np
-import matplotlib.pyplot    as plt
+import numpy                    as np
+import matplotlib.pyplot        as plt
 
 from matplotlib.patches         import Patch
 from scipy.sparse               import coo_matrix
@@ -23,7 +23,7 @@ TRAINING_SIZE = 0.8
 VALIDATION_SIZE = 0.1
 TEST_SIZE = 0.1
 PARAMETERS = ["n_atoms", "composition", "coreshell_index"]
-DIR_NAME = "resnet50_2"
+DIR_NAME = "resnet50_muon"
 
 
 
