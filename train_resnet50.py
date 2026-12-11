@@ -35,9 +35,10 @@ PRETRAINED = False
 # Downsampling before the residual stages: 4 in the original ResNet50 (stride 2 convolution, then max pooling),
 # 2 without the max pooling, which is the step that discards information; 1 without either
 STEM_DOWNSAMPLING = 2
-# "adamw": Keras defaults. "muon": Muon update (muon.py) for the hidden convolutions and the Dense(256), AdamW for the
+# "adamw": AdamW. "muon": Muon update (muon.py) for the hidden convolutions and the Dense(256), AdamW for the
 # first convolution, the output layer, biases and batch normalisation; same learning rate and weight decay
 OPTIMIZER = "muon"
+WEIGHT_DECAY = 0.02 # decoupled weight decay on conv and dense kernels (biases and batch normalisation excluded); Keras default is 0.004
 OUTPUT_DIR = "resnet50" if OPTIMIZER == "adamw" else "resnet50_muon" # checkpoint, history, backup and results, apart from those of train.py and of the other optimizer
 
 tf.keras.mixed_precision.set_global_policy("mixed_float16") # float16 on the V100 tensor cores, weights kept in float32
@@ -150,14 +151,15 @@ def main():
         tf.keras.callbacks.CSVLogger(output("history.csv"), append=resume), # losses of every epoch, over all jobs
         tf.keras.callbacks.BackupAndRestore(output("backup")) # last, so that a backup marks a fully completed epoch; deleted when training ends
     ]
-    # Keras defaults (weight decay 0.004, no gradient clipping); smaller steps when fine-tuning, so as not to wipe out the ImageNet features
+    # Smaller steps when fine-tuning, so as not to wipe out the ImageNet features; no gradient clipping
     learning_rate = 1e-4 if PRETRAINED else 1e-3
     if OPTIMIZER == "muon":
-        optimizer = Muon(learning_rate=learning_rate, exclude_layers=["conv1_conv", model.layers[-1].name]) # stem convolution and output layer on AdamW
+        optimizer = Muon(learning_rate=learning_rate, weight_decay=WEIGHT_DECAY, exclude_layers=["conv1_conv", model.layers[-1].name]) # stem convolution and output layer on AdamW
         n_muon = sum(math.prod(v.shape) for v in model.trainable_variables if optimizer.uses_muon(v))
         print(f"Muon update for {n_muon} of {sum(math.prod(v.shape) for v in model.trainable_variables)} trainable weights, AdamW for the others")
     else:
-        optimizer = tf.keras.optimizers.AdamW(learning_rate=learning_rate)
+        optimizer = tf.keras.optimizers.AdamW(learning_rate=learning_rate, weight_decay=WEIGHT_DECAY)
+    optimizer.exclude_from_weight_decay(var_names=["bias", "gamma", "beta"])
 
     model.compile(optimizer=optimizer, loss='mse')
     model.optimizer.build(model.trainable_variables) # built before BackupAndRestore reloads the backup, so the optimizer state is reloaded too (Keras 3.0 builds it later)
